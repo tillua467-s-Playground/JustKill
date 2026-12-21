@@ -1,9 +1,30 @@
 #include "raymob.h"
+#include "raymath.h"
 #include <stdlib.h>
 
 int main(void)
 {
     InitWindow(0, 0, "JustKill!");
+
+    // values
+    const int screenWidth = GetScreenWidth();
+    const int screenHeight = GetScreenHeight();
+    float sensitivity = 0.003f;
+    float yaw = 0.0f;
+    float pitch = 0.0f;
+    float baseSpeed = 0.08f;
+
+    Vector3 velocity = {0};
+    Vector2 lastTocuh = {0};
+
+    // touch id
+    int moveTid = -1;
+    int lookTid = -1;
+    bool touching = false;
+
+    float joyStickRad = 200;
+    Vector2 joyStickCen = {joyStickRad + 70, screenHeight - joyStickRad - 70};
+    Vector2 joyStickInput = {0};
 
     // Camera
     Camera camera = { 0 };
@@ -36,13 +57,176 @@ int main(void)
     while (!WindowShouldClose())
     {
         Vector3 oldCamPos = camera.position;
-        UpdateCamera(&camera, CAMERA_FIRST_PERSON);
 
+        // touch assinging
+        int touchCount = GetTouchPointCount();
+        bool moveAlive = false;
+        bool lookAlive = false;
+
+        // if they are same then they are alive
+        for (int i = 0; i < touchCount; i++)
+        {
+            int id = GetTouchPointId(i);
+            if (id == moveTid) moveAlive = true;
+            if (id == lookTid) lookAlive = true;
+        }
+        if (!moveAlive) moveTid = -1;
+        if (!lookAlive) lookTid = -1;
+
+        for (int i = 0; i < touchCount; i++)
+        {
+            int id = GetTouchPointId(i);
+            if (id == moveTid || id == lookTid) continue;   // already owned
+
+            Vector2 touch = GetTouchPosition(i);
+
+            if (moveTid == -1 && CheckCollisionPointCircle(touch, joyStickCen, joyStickRad))
+                moveTid = id;
+            else if (lookTid == -1)
+            {
+                lookTid = id;
+                lastTocuh = touch;   // reset so there's no jump on first frame
+            }
+        }
+
+        // Manual camera movments
+        if(lookTid >= 0)
+        {
+            Vector2 touch = GetTouchPosition(lookTid);
+
+            if(!touching)
+            {
+                lastTocuh = touch;
+                touching = true;
+            }
+            else
+            {
+                Vector2 delta = Vector2Subtract(touch, lastTocuh);
+
+                yaw -= delta.x * sensitivity;
+                pitch -= delta.y * sensitivity;
+
+                if(pitch > 1.5f) pitch = 1.5f;
+                if(pitch < -1.5f) pitch = -1.5f;
+
+                Vector3 forw = {
+                        cosf(pitch) * sinf(yaw),
+                        sinf(pitch),
+                        cosf(pitch) * cosf(yaw)
+                };
+                camera.target = Vector3Add(camera.position, forw);
+
+                lastTocuh = touch;
+            }
+        }
+        else
+            touching = false;
+
+
+        // Joystick
+        Vector2 moveIn = {0};
+        if(moveTid >= 0)
+        {
+            Vector2 touch = GetTouchPosition((moveTid)); // first we get the touch x,y
+
+            float distance = Vector2Distance(touch, joyStickCen); // how far the knob was draggedd
+            Vector2 direction = Vector2Subtract(touch, joyStickCen); // which direction the knob was dragged
+            moveIn = Vector2Scale(direction, 1.0f / joyStickRad); // now if the joystick was full dragged (to the radius) if would be 1 (100%) so for "direction" it was dragged the vector multi 1/radius
+            if(Vector2Length(moveIn) > 1.0f) // the length tell us how much the knob was moved
+                moveIn = Vector2Normalize(moveIn); // value stays less than 1
+        }
+        else
+            moveIn = (Vector2){0};
+
+        Vector3 forward = Vector3Subtract(camera.target, camera.position);
+        forward.y = 0; // the player stays on the ground
+        forward = Vector3Normalize(forward); // just the direction
+        Vector3 right = Vector3Normalize(
+                Vector3CrossProduct(forward, camera.up)
+                ); // the 2nd direction
+        float speed = baseSpeed;
+        Vector3 move = Vector3Add(
+                Vector3Scale(forward, -moveIn.y * speed),
+                Vector3Scale(right, moveIn.x * speed)
+        );
+        velocity = Vector3Lerp(velocity, move, 0.2f);
         Vector2 playerPos = { camera.position.x, camera.position.z };
         float playerRadius = 0.1f; // Collision radius (player is modelled as a cilinder for collision)
 
         int playerCellX = (int)(playerPos.x - mapPosition.x + 0.5f);
         int playerCellY = (int)(playerPos.y - mapPosition.z + 0.5f);
+
+        Vector3 newPos = camera.position;
+
+        // movement for x
+        newPos.x += velocity.x;
+        Vector2 playerPosX = {
+                newPos.x,
+                camera.position.z
+        };
+
+        bool collideX = false;
+        for (int y = playerCellY - 1; y <= playerCellY ; y++)
+            if ((y >= 0) && (y < cubicmap.height))
+                for(int x = playerCellX - 1; x <= playerCellX + 1; x++)
+                    if (((x >= 0) && (x < cubicmap.width)) &&
+                        (mapPixels[y * cubicmap.width + x].r == 255) &&
+                        (CheckCollisionCircleRec(
+                                playerPosX,
+                                playerRadius,
+                                (Rectangle){
+                                    mapPosition.x - 0.5f + x * 1.0f,
+                                    mapPosition.z - 0.5f + y * 1.0f,
+                                    1.0f,
+                                    1.0f })))
+                    {
+                        collideX = true;
+                    }
+
+        if(collideX)
+            velocity.x = 0;
+        else
+        {
+            camera.position.x += velocity.x;
+            camera.target.x += velocity.x;
+        }
+
+        // movement for z
+        newPos.z += velocity.z;
+        Vector2 playerPosZ = {
+                camera.position.z,
+                newPos.x
+        };
+
+        bool collideZ = false;
+        for (int y = playerCellY - 1; y <= playerCellY ; y++)
+            if ((y >= 0) && (y < cubicmap.height))
+                for(int x = playerCellX - 1; x <= playerCellX + 1; x++)
+                    if (((x >= 0) && (x < cubicmap.width)) &&
+                        (mapPixels[y * cubicmap.width + x].r == 255) &&
+                        (CheckCollisionCircleRec(
+                                playerPosZ,
+                                playerRadius,
+                                (Rectangle){
+                                        mapPosition.x - 0.5f + x * 1.0f,
+                                        mapPosition.z - 0.5f + y * 1.0f,
+                                        1.0f,
+                                        1.0f })))
+                    {
+                        collideZ = true;
+                    }
+
+        if(collideZ)
+            velocity.z = 0;
+        else
+        {
+            camera.position.z += velocity.z;
+            camera.target.z += velocity.z;
+        }
+
+        // update
+        playerPos.x = camera.position.x;
+        playerPos.y = camera.position.z;
 
         if (playerCellX < 0) playerCellX = 0;
         else if (playerCellX >= cubicmap.width) playerCellX = cubicmap.width - 1;
@@ -66,6 +250,15 @@ int main(void)
                     {
                         // Collision detected, reset camera position
                         camera.position = oldCamPos;
+                        camera.target = Vector3Add(
+                                camera.position,
+                                (Vector3){
+                                    cosf(pitch) * sinf(yaw),
+                                    sinf(pitch),
+                                    cosf(pitch) * cosf(yaw)
+                                }
+                                );
+                        velocity = (Vector3){0}; // stop the momentum
                     }
                 }
             }
@@ -80,6 +273,11 @@ int main(void)
 
         DrawTextureEx(cubicmap, (Vector2){ GetScreenWidth() - cubicmap.width*4.0f - 20, 20.0f }, 0.0f, 4.0f, WHITE);
         DrawRectangleLines(GetScreenWidth() - cubicmap.width*4 - 20, 20, cubicmap.width*4, cubicmap.height*4, GREEN);
+
+        // Draw Joystick
+        DrawCircleV(joyStickCen, joyStickRad, Fade(GRAY, 0.4f));
+        Vector2 knob = Vector2Add(joyStickCen, Vector2Scale(moveIn, joyStickRad));
+        DrawCircleV(knob, joyStickRad * 0.4f, DARKGRAY);
 
         // Draw player position radar
         DrawRectangle(GetScreenWidth() - cubicmap.width*4 - 20 + playerCellX*4, 20 + playerCellY*4, 4, 4, RED);
