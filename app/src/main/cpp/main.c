@@ -166,7 +166,7 @@ int main(void)
         };
 
         bool collideX = false;
-        for (int y = playerCellY - 1; y <= playerCellY ; y++)
+        for (int y = playerCellY - 1; y <= playerCellY + 1 ; y++)
             if ((y >= 0) && (y < cubicmap.height))
                 for(int x = playerCellX - 1; x <= playerCellX + 1; x++)
                     if (((x >= 0) && (x < cubicmap.width)) &&
@@ -191,15 +191,17 @@ int main(void)
             camera.target.x += velocity.x;
         }
 
+        newPos = camera.position;
+
         // movement for z
         newPos.z += velocity.z;
         Vector2 playerPosZ = {
-                camera.position.z,
-                newPos.x
+                camera.position.x,
+                newPos.z
         };
 
         bool collideZ = false;
-        for (int y = playerCellY - 1; y <= playerCellY ; y++)
+        for (int y = playerCellY - 1; y <= playerCellY + 1 ; y++)
             if ((y >= 0) && (y < cubicmap.height))
                 for(int x = playerCellX - 1; x <= playerCellX + 1; x++)
                     if (((x >= 0) && (x < cubicmap.width)) &&
