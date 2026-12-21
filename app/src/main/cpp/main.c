@@ -273,16 +273,20 @@ int main(void)
         DrawModel(model, mapPosition, 1.0f, WHITE);                     // Draw maze map
         EndMode3D();
 
+        // Focus point
+        DrawCircle(GetScreenWidth() / 2, GetScreenHeight() / 2, 20, Fade(WHITE, 0.1));
+
+        // Map
         DrawTextureEx(cubicmap, (Vector2){ GetScreenWidth() - cubicmap.width*4.0f - 20, 20.0f }, 0.0f, 4.0f, WHITE);
         DrawRectangleLines(GetScreenWidth() - cubicmap.width*4 - 20, 20, cubicmap.width*4, cubicmap.height*4, GREEN);
+        DrawRectangle(GetScreenWidth() - cubicmap.width*4 - 20 + playerCellX*4, 20 + playerCellY*4, 4, 4, RED); // player radar
 
-        // Draw Joystick
+        // Joystick
         DrawCircleV(joyStickCen, joyStickRad, Fade(GRAY, 0.4f));
         Vector2 knob = Vector2Add(joyStickCen, Vector2Scale(moveIn, joyStickRad));
         DrawCircleV(knob, joyStickRad * 0.4f, DARKGRAY);
 
-        // Draw player position radar
-        DrawRectangle(GetScreenWidth() - cubicmap.width*4 - 20 + playerCellX*4, 20 + playerCellY*4, 4, 4, RED);
+        // buttons
 
         EndDrawing();
     }
