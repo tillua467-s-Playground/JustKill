@@ -41,7 +41,7 @@ int main(void)
     Model model = LoadModelFromMesh(mesh);
 
     // NOTE: By default each cube is mapped to one part of texture atlas
-    Texture2D texAtlas = LoadTexture("cubicmap_atlas.png");    // Load map texture
+    Texture2D texAtlas = LoadTexture("Wall_Tex1.jpeg");    // Load map texture
     model.materials[0].maps[MATERIAL_MAP_DIFFUSE].texture = texAtlas;    // Set map diffuse texture
 
     // Get map image data to be used for collision detection
