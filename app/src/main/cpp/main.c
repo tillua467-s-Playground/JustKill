@@ -12,7 +12,7 @@ int main(void)
     float sensitivity = 0.003f;
     float yaw = 0.0f;
     float pitch = 0.0f;
-    float baseSpeed = 0.08f;
+    float baseSpeed = 0.03f;
 
     Vector3 velocity = {0};
     Vector2 lastTocuh = {0};
@@ -43,6 +43,11 @@ int main(void)
     // NOTE: By default each cube is mapped to one part of texture atlas
     Texture2D texAtlas = LoadTexture("Wall_Tex1.jpeg");    // Load map texture
     model.materials[0].maps[MATERIAL_MAP_DIFFUSE].texture = texAtlas;    // Set map diffuse texture
+
+    Shader lightShader = LoadShader("dark.vs", "dark.fs");
+    lightShader.locs[SHADER_LOC_MATRIX_MODEL] = GetShaderLocation(lightShader, "matModel");
+    int lightPosLoc = GetShaderLocation(lightShader, "lightPos");
+    model.materials[0].shader = lightShader;
 
     // Get map image data to be used for collision detection
     Color *mapPixels = LoadImageColors(imMap);
@@ -266,8 +271,10 @@ int main(void)
             }
         }
 
+        SetShaderValue(lightShader, lightPosLoc, &camera.position, SHADER_UNIFORM_VEC3);
+
         BeginDrawing();
-        ClearBackground(RAYWHITE);
+        ClearBackground(BLACK);
 
         BeginMode3D(camera);
         DrawModel(model, mapPosition, 1.0f, WHITE);                     // Draw maze map
@@ -294,6 +301,7 @@ int main(void)
     UnloadImageColors(mapPixels);
     UnloadTexture(cubicmap);
     UnloadTexture(texAtlas);
+    UnloadShader(lightShader);
     UnloadModel(model);
 
     CloseWindow();
