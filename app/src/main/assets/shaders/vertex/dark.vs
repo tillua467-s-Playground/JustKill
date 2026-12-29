@@ -22,7 +22,7 @@ void main()
     fragTexCoord = vertexTexCoord;
     fragColor = vertexColor;
 
-    fragNormal = vertexNormal;
+    fragNormal = normalize(mat3(matModel) * vertexNormal);
 
     gl_Position = mvp * vec4(vertexPosition, 1.0);
 }

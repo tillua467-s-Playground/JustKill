@@ -1,10 +1,15 @@
 #include "raymob.h"
 #include "raymath.h"
+#include "weapon.h"
 #include <stdlib.h>
+#include <time.h>
 
 int main(void)
 {
+    srand((unsigned int)time(NULL));
+
     InitWindow(0, 0, "JustKill!");
+    InitAudioDevice();
 
     // values
     const int screenWidth = GetScreenWidth();
@@ -26,6 +31,16 @@ int main(void)
     Vector2 joyStickCen = {joyStickRad + 70, screenHeight - joyStickRad - 70};
     Vector2 joyStickInput = {0};
 
+    // fire button
+    int fireTid = -1;
+    float fireRad = 130;
+    Vector2 fireCen = {screenWidth - fireRad - 100, screenHeight - fireRad - 100};
+
+    // reload button
+    int reloadTid = -1;
+    float reloadRad = 90;
+    Vector2 reloadCen = {fireCen.x - 300, fireCen.y + 40};
+
     // Camera
     Camera camera = { 0 };
     camera.position = (Vector3){ 0.2f, 0.4f, 0.2f };    // Camera position
@@ -35,19 +50,45 @@ int main(void)
     camera.projection = CAMERA_PERSPECTIVE;
 
     // Map
-    Image imMap = LoadImage("cubicmap.png");
+    Image imMap = LoadImage("texture/cubicmap.png");
     Texture2D cubicmap = LoadTextureFromImage(imMap);
     Mesh mesh = GenMeshCubicmap(imMap, (Vector3){ 1.0f, 1.0f, 1.0f });
     Model model = LoadModelFromMesh(mesh);
 
     // NOTE: By default each cube is mapped to one part of texture atlas
-    Texture2D texAtlas = LoadTexture("Wall_Tex1.jpeg");    // Load map texture
+    Texture2D texAtlas = LoadTexture("texture/Wall_Tex1.jpeg");    // Load map texture
     model.materials[0].maps[MATERIAL_MAP_DIFFUSE].texture = texAtlas;    // Set map diffuse texture
 
-    Shader lightShader = LoadShader("dark.vs", "dark.fs");
+    // lightining
+    Shader lightShader = LoadShader("shaders/vertex/dark.vs", "shaders/fragments/dark.fs");
     lightShader.locs[SHADER_LOC_MATRIX_MODEL] = GetShaderLocation(lightShader, "matModel");
     int lightPosLoc = GetShaderLocation(lightShader, "lightPos");
     model.materials[0].shader = lightShader;
+
+    Weapon weapons[3] = {0};
+    weapons[0] = WeaponLoad((WeaponInfo){
+            .file = "models/guns/pistol.glb",
+            .type = WEPON_GUN,
+            .AtcSound = "audio/guns/shot.wav",
+            .relSound = "audio/guns/reload.wav",
+            .maxAmmo = 20
+    });
+    weapons[1] = WeaponLoad((WeaponInfo){
+            .file = "models/guns/firearm.glb",
+            .type = WEPON_GUN,
+            .AtcSound = "audio/guns/shot.wav",
+            .relSound = "audio/guns/reload.wav",
+            .maxAmmo = 20
+    });
+
+    weapons[2] = WeaponLoad((WeaponInfo){
+            .maxDurability = 10.0f,
+            .file = "models/swords/katana.glb",
+            .type = WEPOUN_SWORD,
+            .AtcSound = "audio/swords/slash.wav",
+            .relSound = "audio/swords/unsheathe.wav"
+    });
+    int rW = 0 + rand() % (2 - 0 + 1);
 
     // Get map image data to be used for collision detection
     Color *mapPixels = LoadImageColors(imMap);
@@ -67,6 +108,8 @@ int main(void)
         int touchCount = GetTouchPointCount();
         bool moveAlive = false;
         bool lookAlive = false;
+        bool fireAlive = false;
+        bool reloadAlive = false;
 
         // if they are same then they are alive
         for (int i = 0; i < touchCount; i++)
@@ -74,19 +117,34 @@ int main(void)
             int id = GetTouchPointId(i);
             if (id == moveTid) moveAlive = true;
             if (id == lookTid) lookAlive = true;
+            if (id == fireTid) fireAlive = true;
+            if (id == reloadTid) reloadAlive = true;
         }
         if (!moveAlive) moveTid = -1;
         if (!lookAlive) lookTid = -1;
+        if (!fireAlive) fireTid = -1;
+        if (!reloadAlive) reloadTid = -1;
 
         for (int i = 0; i < touchCount; i++)
         {
             int id = GetTouchPointId(i);
-            if (id == moveTid || id == lookTid) continue;   // already owned
+            if (id == moveTid || id == lookTid || id == fireTid || id == reloadTid)
+                continue;   // already owned
 
             Vector2 touch = GetTouchPosition(i);
 
             if (moveTid == -1 && CheckCollisionPointCircle(touch, joyStickCen, joyStickRad))
                 moveTid = id;
+            else if (fireTid == -1 && CheckCollisionPointCircle(touch, fireCen, fireRad))
+            {
+                fireTid = id;
+                WeaponAttack(&weapons[rW]);      // one shot per tap
+            }
+            else if (reloadTid == -1 && CheckCollisionPointCircle(touch, reloadCen, reloadRad))
+            {
+                reloadTid = id;
+                WeaponReload(&weapons[rW]);
+            }
             else if (lookTid == -1)
             {
                 lookTid = id;
@@ -280,6 +338,12 @@ int main(void)
         DrawModel(model, mapPosition, 1.0f, WHITE);                     // Draw maze map
         EndMode3D();
 
+        WeaponDraw(&weapons[rW], Vector3Length(velocity) > baseSpeed*0.2f);
+        if(weapons[rW].info.type == WEPON_GUN)
+            DrawText(TextFormat(" Ammo: %d", weapons[rW].currAmmo), 20, 20, 40, WHITE);
+        else
+            DrawText(TextFormat(" Durability: %.0f", weapons[rW].currDurability), 20, 20, 40, WHITE);
+
         // Focus point
         DrawCircle(GetScreenWidth() / 2, GetScreenHeight() / 2, 20, Fade(WHITE, 0.1));
 
@@ -294,6 +358,8 @@ int main(void)
         DrawCircleV(knob, joyStickRad * 0.4f, DARKGRAY);
 
         // buttons
+        DrawCircleV(reloadCen, reloadRad, Fade(SKYBLUE, (reloadTid >= 0) ? 0.7f : 0.4f));
+        DrawCircleV(fireCen, fireRad, Fade(RED, (fireTid >= 0) ? 0.7f : 0.4f));
 
         EndDrawing();
     }
@@ -302,8 +368,12 @@ int main(void)
     UnloadTexture(cubicmap);
     UnloadTexture(texAtlas);
     UnloadShader(lightShader);
+    WeaponUnload(&weapons[0]);
+    WeaponUnload(&weapons[1]);
+    WeaponUnload(&weapons[2]);
+    UnloadShader(weaponShader);
     UnloadModel(model);
-
+    CloseAudioDevice();
     CloseWindow();
 
     return 0;
